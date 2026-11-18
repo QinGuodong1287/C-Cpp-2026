@@ -4,21 +4,13 @@
 #include <math.h>
 #include <stdbool.h>
 
+#include "prime.h"
+
 int main()
 {
     unsigned int num;
     scanf("%u", &num);
-    unsigned int max_i = (unsigned int)sqrt(num);
-    bool is_prime = true;
-    for(unsigned int i = 2; i < max_i; i ++)
-    {
-        if(num % i == 0)
-        {
-            is_prime = false;
-            break;
-        }
-    }
-    if(is_prime)
+    if(is_prime(num))
     {
         printf("%u is a prime number.\n", num);
     }
