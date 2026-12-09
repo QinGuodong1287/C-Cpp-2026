@@ -1,0 +1,348 @@
+#include "evaluate.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "data_structure.h"
+#include "constants.h"
+#include "base_functions.h"
+#include "random.h"
+
+int evaluate_map_deprecated(Map map, int new_row, int new_col, Chess chess, Line *lines_tail)
+{
+    int score = 0;
+    if(chess == Blank || lines_tail == NULL)
+    {
+        return 0;
+    }
+    MapPtr checked = new_map();
+    if(checked == NULL)
+    {
+        return 0;
+    }
+    BlockScores block_scores = NULL;
+    // 扫描对方棋子连线情况
+    LinesChain lines;
+    init_lines_chain(&lines);
+    for(int row = 0; row < MAP_ROWS; row ++)
+    {
+        for(int col = 0; col < MAP_COLS; col ++)
+        {
+            if(chess == Black && map[row][col].chess != White)
+            {
+                continue;
+            }
+            else if(chess == White && map[row][col].chess != Black)
+            {
+                continue;
+            }
+            int mask = directions_mask(row, col);
+            for(Direction direction = Direction_N; direction < Direction_MAX; direction ++)
+            {
+                if(mask & (1 << direction))
+                {
+                    continue;
+                }
+                if(map[row][col].lines[direction % 4] != NULL)
+                {
+                    continue;
+                }
+                // 构建一条棋子连线
+                Line *new_line = seek_chess_line(map, row, col, direction, checked);
+                if(new_line == NULL)
+                {
+                    goto cleanup;
+                }
+                if(new_line->pos_count <= 1)
+                {
+                    free_line_object(&new_line);
+                    continue;
+                }
+                append_line_to_chain(&lines, new_line);
+                map[row][col].lines[direction % 4] = new_line;
+            }
+        }
+    }
+    // 根据对方棋子连线情况，计算当前棋子落子位置的得分
+    unsigned int max_in_lines_chess_count;
+    for(max_in_lines_chess_count = 5; max_in_lines_chess_count > 0; max_in_lines_chess_count --)
+    {
+        if(lines.lines_counter[max_in_lines_chess_count] > 0)
+        {
+            break;
+        }
+    }
+    if(max_in_lines_chess_count >= 5)
+    {
+        score = 0;
+        goto cleanup;
+    }
+    block_scores = new_block_scores();
+    if(block_scores == NULL)
+    {
+        goto cleanup;
+    }
+    memset(block_scores, 0, BLOCK_SCORES_SIZE);
+    Line *line = lines.head.next;
+    while(line != NULL)
+    {
+        ;
+        line = line->next;
+    }
+cleanup:
+    if(block_scores != NULL)
+    {
+        free(block_scores);
+        block_scores = NULL;
+    }
+    free_map(&checked);
+    clear_lines_chain(&lines);
+    return score;
+}
+
+int evaluate_map_new(Map map, int new_row, int new_col, Chess new_chess)
+{
+    int score = 0;
+    if(new_row < 0 || new_row >= MAP_ROWS || new_col < 0 || new_col >= MAP_COLS)
+    {
+        return -1;
+    }
+    else if(new_chess != Black && new_chess != White)
+    {
+        return -1;
+    }
+    else if(map[new_row][new_col].chess != Blank)
+    {
+        return -1;
+    }
+    MapPtr checked = new_map();
+    if(checked == NULL)
+    {
+        fprintf(stderr, "Cannot allocate memory for checked map.\n");
+        return -1;
+    }
+    LinesChain lines;
+    init_lines_chain(&lines);
+    BlockScores block_scores = new_block_scores();
+    if(block_scores == NULL)
+    {
+        free_map(&checked);
+        clear_lines_chain(&lines);
+        fprintf(stderr, "Cannot allocate memory for scores of blocks.\n");
+        return -1;
+    }
+    memset(block_scores, 0, BLOCK_SCORES_SIZE);
+    Chess opponent_chess = (new_chess == Black) ? White : Black;
+    // 记录棋子连线情况
+    for(int row = 0; row < MAP_ROWS; row ++)
+    {
+        for(int col = 0; col < MAP_COLS; col ++)
+        {
+            if(map[row][col].chess == Blank)
+            {
+                continue;
+            }
+            block_scores[row][col] = -1;
+            for(Direction direction = Direction_N; direction < Direction_S; direction ++)
+            {
+                if(map[row][col].lines[direction] != NULL)
+                {
+                    continue;
+                }
+                Line *new_line = seek_chess_line(map, row, col, direction, checked);
+                if(new_line != NULL)
+                {
+                    append_line_to_chain(&lines, new_line);
+                    map[row][col].lines[direction] = new_line;
+                }
+            }
+        }
+    }
+    for(int row = 0; row < MAP_ROWS; row ++)
+    {
+        for(int col = 0; col < MAP_COLS; col ++)
+        {
+            if(map[row][col].chess != opponent_chess)
+            {
+                continue;
+            }
+            for(Direction direction = Direction_N; direction < Direction_MAX; direction ++)
+            {
+                Line *line = map[row][col].lines[direction % 4];
+                if(line == NULL)
+                {
+                    continue;
+                }
+                unsigned int in_line_chess_count = line->pos_count;
+                if(in_line_chess_count == 0 || in_line_chess_count > 5)
+                {
+                    continue;
+                }
+                int first_score = base_scores[in_line_chess_count + 1];
+                // int reduce_score = base_scores[in_line_chess_count];
+                int reduce_score = first_score / 5;
+                if(reduce_score <= 0)
+                {
+                    reduce_score = 1;
+                }
+                int cur_row = row, cur_col = col;
+                adjust_pos_func adjustor = adjustors[direction];
+                for(unsigned int i = 1; i <= 5; i ++)
+                {
+                    adjustor(&cur_row, &cur_col);
+                    if(cur_row < 0 || cur_row >= MAP_ROWS || cur_col < 0 || cur_col >= MAP_COLS)
+                    {
+                        break;
+                    }
+                    if(map[cur_row][cur_col].chess != Blank || first_score <= 0)
+                    {
+                        break;
+                    }
+                    block_scores[cur_row][cur_col] += first_score;
+                    first_score -= reduce_score;
+                }
+            }
+        }
+    }
+    // 更新block_scores（每个格子的分数）
+    score = block_scores[new_row][new_col];
+#ifdef DEBUG
+    puts("Scores of blocks:");
+    for(int row = 0; row < MAP_ROWS; row ++)
+    {
+        for(int col = 0; col < MAP_COLS; col ++)
+        {
+            printf("%d\t", block_scores[row][col]);
+        }
+        putchar('\n');
+    }
+#endif
+    free(block_scores);
+    block_scores = NULL;
+    free_map(&checked);
+    clear_lines_chain(&lines);
+    return score;
+}
+
+// The position (row, col) can be not the edge position of a line.
+Line *seek_chess_line(Map map, int row, int col, Direction direction, Map checked)
+{
+    Line *line = new_line_object();
+    if(map[row][col].chess == Blank || direction < Direction_N || direction >= Direction_MAX)
+    {
+        return line;
+    }
+    Chess chess = map[row][col].chess;
+    int chess_count = 1;
+    // 往连线内添加棋子位置
+    init_block(&checked[row][col], chess);
+    append_position_to_line(line, row, col);
+    for(direction %= 4; direction < Direction_MAX; direction += 4)
+    {
+        int cur_row = row, cur_col = col;
+        adjust_pos_func adjustor = adjustors[direction];
+        // 往连线内添加棋子位置
+        for(; chess_count < 5; chess_count ++)
+        {
+            adjustor(&cur_row, &cur_col);
+            if((cur_row < 0 || cur_row >= MAP_ROWS) || (cur_col < 0 || cur_col >= MAP_COLS))
+            {
+                break;
+            }
+            if(map[cur_row][cur_col].chess != chess)
+            {
+                break;
+            }
+            init_block(&checked[cur_row][cur_col], chess);
+            append_position_to_line(line, cur_row, cur_col);
+        }
+    }
+    if(chess_count > 1)
+    {
+        line->direction = (Direction)(direction % 4);
+    }
+    return line;
+}
+
+Position *positions_near_line(Map map, Line *line, unsigned int *count)
+{
+    if(line == NULL || count == NULL || line->pos_count <= 1)
+    {
+        return NULL;
+    }
+    Position pos_min = line->positions[0], pos_max = line->positions[0];
+    int col_min = line->positions[0].col, col_max = line->positions[0].col;
+    unsigned int row_min_index = 0, row_max_index = 0;
+    unsigned int col_min_index = 0, col_max_index = 0;
+    for(unsigned int i = 1; i < line->pos_count; i ++)
+    {
+        if(line->positions[i].row < pos_min.row)
+        {
+            pos_min.row = line->positions[i].row;
+            row_min_index = i;
+        }
+        if(line->positions[i].row > pos_max.row)
+        {
+            pos_max.row = line->positions[i].row;
+            row_max_index = i;
+        }
+        if(line->positions[i].col < pos_min.col)
+        {
+            pos_min.col = line->positions[i].col;
+            col_min_index = i;
+        }
+        if(line->positions[i].col > pos_max.col)
+        {
+            pos_max.col = line->positions[i].col;
+            col_max_index = i;
+        }
+    }
+    Position *result = NULL;
+    if(pos_max.col > pos_min.col)
+    {
+        if(directions_mask(line->positions[col_min_index].row, line->positions[col_min_index].col))
+        {
+            ;
+        }
+    }
+    else
+    {
+        if(directions_mask(line->positions[row_min_index].row, line->positions[row_min_index].col))
+        {
+            *count = 1;
+            result = (Position *)malloc(sizeof(Position));
+            if(result == NULL)
+            {
+                return NULL;
+            }
+            result[0].row = pos_max.row + 1;
+            result[0].col = pos_min.col;
+        }
+        else if(directions_mask(line->positions[row_max_index].row, line->positions[row_max_index].col))
+        {
+            *count = 1;
+            result = (Position *)malloc(sizeof(Position));
+            if(result == NULL)
+            {
+                return NULL;
+            }
+            result[0].row = pos_min.row - 1;
+            result[0].col = pos_min.col;
+        }
+        else
+        {
+            *count = 2;
+            result = (Position *)malloc(2 * sizeof(Position));
+            if(result == NULL)
+            {
+                return NULL;
+            }
+            result[0].row = pos_min.row - 1;
+            result[0].col = pos_min.col;
+            result[1].row = pos_max.row + 1;
+            result[1].col = pos_max.col;
+        }
+    }
+    return result;
+}
