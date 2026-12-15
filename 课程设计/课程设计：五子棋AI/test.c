@@ -98,7 +98,7 @@ void test_seek_chess_line()
     test_cleanup(&map, &checked);
 }
 
-void test_evaluate_map_new()
+void test_evaluate_single_block()
 {
     MapPtr map, checked;
     int row, col;
@@ -117,7 +117,7 @@ void test_evaluate_map_new()
         new_chess = Blank;
         break;
     }
-    int score = evaluate_map_new(map, row, col, new_chess);
+    int score = evaluate_single_block(map, row, col, new_chess);
     printf("Score: %d\n", score);
     test_cleanup(&map, &checked);
 }

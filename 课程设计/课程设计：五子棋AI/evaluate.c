@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 
 #include "data_structure.h"
 #include "constants.h"
@@ -21,7 +22,7 @@ int evaluate_map_deprecated(Map map, int new_row, int new_col, Chess chess, Line
     {
         return 0;
     }
-    BlockScores block_scores = NULL;
+    BlockScoresPtr block_scores = NULL;
     // 扫描对方棋子连线情况
     LinesChain lines;
     init_lines_chain(&lines);
@@ -101,14 +102,9 @@ cleanup:
     return score;
 }
 
-int evaluate_map_new(Map map, int new_row, int new_col, Chess new_chess)
+int evaluate_single_block(Map map, int new_row, int new_col, Chess new_chess)
 {
-    int score = 0;
     if(new_row < 0 || new_row >= MAP_ROWS || new_col < 0 || new_col >= MAP_COLS)
-    {
-        return -1;
-    }
-    else if(new_chess != Black && new_chess != White)
     {
         return -1;
     }
@@ -116,24 +112,80 @@ int evaluate_map_new(Map map, int new_row, int new_col, Chess new_chess)
     {
         return -1;
     }
+    BlockScoresPtr block_scores = new_block_scores();
+    if(block_scores == NULL)
+    {
+        return -1;
+    }
+    memset(block_scores, 0, BLOCK_SCORES_SIZE);
+    evaluate_map(map, new_chess, NULL, block_scores);
+    int score = block_scores[new_row][new_col] >> 1;
+    free(block_scores);
+    block_scores = NULL;
+    return score;
+}
+
+void evaluate_map(Map map, Chess new_chess, LinesChain *lines, BlockScores block_scores)
+{
+    Chess opponent_chess;
+    if(new_chess == Black)
+    {
+        opponent_chess = White;
+    }
+    else if(new_chess == White)
+    {
+        opponent_chess = Black;
+    }
+    else
+    {
+        return;
+    }
+    update_block_scores_fully(map, opponent_chess, lines, block_scores, 3);
+    update_block_scores_fully(map, new_chess, lines, block_scores, 2);
+}
+
+// Updates the scores of expanding advantages.
+bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockScores block_scores, int factor)
+{
+    int score = 0;
+    if(chess != Black && chess != White)
+    {
+        return false;
+    }
     MapPtr checked = new_map();
     if(checked == NULL)
     {
         fprintf(stderr, "Cannot allocate memory for checked map.\n");
-        return -1;
+        return false;
     }
-    LinesChain lines;
-    init_lines_chain(&lines);
-    BlockScores block_scores = new_block_scores();
+    LinesChain *p_lines = lines;
+    if(lines == NULL)
+    {
+        lines = (LinesChain *)malloc(sizeof(LinesChain));
+        init_lines_chain(lines);
+    }
+    if(lines == NULL)
+    {
+        fprintf(stderr, "Cannot allocate memory for lines chain.\n");
+        return false;
+    }
+    bool created = false;
+    if(block_scores == NULL)
+    {
+        block_scores = new_block_scores();
+        memset(block_scores, 0, BLOCK_SCORES_SIZE);
+        created = true;
+    }
     if(block_scores == NULL)
     {
         free_map(&checked);
-        clear_lines_chain(&lines);
+        if(p_lines == NULL)
+        {
+            clear_lines_chain(lines);
+        }
         fprintf(stderr, "Cannot allocate memory for scores of blocks.\n");
-        return -1;
+        return false;
     }
-    memset(block_scores, 0, BLOCK_SCORES_SIZE);
-    Chess opponent_chess = (new_chess == Black) ? White : Black;
     // 记录棋子连线情况
     for(int row = 0; row < MAP_ROWS; row ++)
     {
@@ -153,17 +205,18 @@ int evaluate_map_new(Map map, int new_row, int new_col, Chess new_chess)
                 Line *new_line = seek_chess_line(map, row, col, direction, checked);
                 if(new_line != NULL)
                 {
-                    append_line_to_chain(&lines, new_line);
+                    append_line_to_chain(lines, new_line);
                     map[row][col].lines[direction] = new_line;
                 }
             }
         }
     }
+    // 更新block_scores（每个格子的分数）
     for(int row = 0; row < MAP_ROWS; row ++)
     {
         for(int col = 0; col < MAP_COLS; col ++)
         {
-            if(map[row][col].chess != opponent_chess)
+            if(map[row][col].chess != chess)
             {
                 continue;
             }
@@ -195,18 +248,21 @@ int evaluate_map_new(Map map, int new_row, int new_col, Chess new_chess)
                     {
                         break;
                     }
-                    if(map[cur_row][cur_col].chess != Blank || first_score <= 0)
+                    if(first_score <= 0)
                     {
                         break;
                     }
-                    block_scores[cur_row][cur_col] += first_score;
+                    if(map[cur_row][cur_col].chess == Blank)
+                    {
+                        block_scores[cur_row][cur_col] += first_score * factor;
+                    }
                     first_score -= reduce_score;
                 }
             }
         }
     }
-    // 更新block_scores（每个格子的分数）
-    score = block_scores[new_row][new_col];
+    // 记录最终分数
+    // score = block_scores[new_row][new_col];
 #ifdef DEBUG
     puts("Scores of blocks:");
     for(int row = 0; row < MAP_ROWS; row ++)
@@ -218,11 +274,51 @@ int evaluate_map_new(Map map, int new_row, int new_col, Chess new_chess)
         putchar('\n');
     }
 #endif
-    free(block_scores);
-    block_scores = NULL;
+    if(created)
+    {
+        free(block_scores);
+        block_scores = NULL;
+    }
     free_map(&checked);
-    clear_lines_chain(&lines);
-    return score;
+    if(p_lines == NULL)
+    {
+        clear_lines_chain(lines);
+    }
+    return true;
+}
+
+bool update_block_scores_partially(
+    Map map, int new_row, int new_col, Chess chess, LinesChain *lines, BlockScores block_scores, int factor)
+{
+    if(new_row < 0 || new_row >= MAP_ROWS || new_col < 0 || new_col >= MAP_COLS)
+    {
+        return false;
+    }
+    else if(chess != Black && chess != White)
+    {
+        return false;
+    }
+    else if(map[new_row][new_col].chess != Blank)
+    {
+        return false;
+    }
+    if(lines == NULL || block_scores == NULL)
+    {
+        return false;
+    }
+    block_scores[new_row][new_col] = -1;
+#ifdef DEBUG
+    puts("Scores of blocks:");
+    for(int row = 0; row < MAP_ROWS; row ++)
+    {
+        for(int col = 0; col < MAP_COLS; col ++)
+        {
+            printf("%d\t", block_scores[row][col]);
+        }
+        putchar('\n');
+    }
+#endif
+    return false;
 }
 
 // The position (row, col) can be not the edge position of a line.

@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int directions_mask(int row, int col)
 {
@@ -100,7 +101,7 @@ Position pop_position_from_line(Line *line)
     LinesChain *chain = line->chain;
     if(chain == NULL)
     {
-        return;
+        return last_position;
     }
     if(chain->lines_counter[old_pos_count] > 0)
     {
@@ -224,10 +225,101 @@ MapPtr new_map()
 
 void free_map(MapPtr *map)
 {
-    if(map == NULL)
+    if(map == NULL || *map == NULL)
     {
         return;
     }
     free(*map);
     *map = NULL;
+}
+
+DecisionNode *new_decision_node(DecisionNode *parent)
+{
+    DecisionNode *new_node = (DecisionNode *)malloc(sizeof(DecisionNode));
+    if(new_node == NULL)
+    {
+        return NULL;
+    }
+    init_decision_node(new_node, parent);
+    return new_node;
+}
+
+void init_decision_node(DecisionNode *node, DecisionNode *parent)
+{
+    if(node == NULL)
+    {
+        return;
+    }
+    node->parent = parent;
+    node->new_position.row = -1;
+    node->new_position.col = -1;
+    node->new_chess = Blank;
+    memset(node->map, Blank, sizeof(Map));
+    init_lines_chain(&(node->lines));
+    memset(node->block_scores, 0, BLOCK_SCORES_SIZE);
+    node->block_scores_ready = false;
+    node->children_count = DEFAULT_DECISIION_NODE_CHILDREN_COUNT;
+    node->children = (DecisionNode **)malloc(node->children_count * sizeof(DecisionNode *));
+    if(node->children == NULL)
+    {
+        return;
+    }
+    memset(node->children, 0, node->children_count * sizeof(DecisionNode *));
+}
+
+void add_decision_node_child(DecisionNode *node, DecisionNode *child)
+{
+    DecisionNode **new_children = (DecisionNode **)realloc(node->children, (node->children_count + 1) * sizeof(DecisionNode *));
+    if(new_children == NULL)
+    {
+        fprintf(stderr, "Cannnot allocate memory for new decision node.\n");
+        return;
+    }
+    new_children[node->children_count] = child;
+    child->parent = node;
+    node->children = new_children;
+    node->children_count ++;
+}
+
+void free_decision_node(DecisionNode **node)
+{
+    if(node == NULL || *node == NULL)
+    {
+        return;
+    }
+    (*node)->children_count = 0;
+    if((*node)->children != NULL)
+    {
+        free((*node)->children);
+        (*node)->children = NULL;
+    }
+    DecisionNode *parent = (*node)->parent;
+    if(parent != NULL)
+    {
+        for(unsigned int i = 0; i < parent->children_count; i ++)
+        {
+            if(parent->children[i] == *node)
+            {
+                parent->children[i] = NULL;
+                break;
+            }
+        }
+    }
+    parent = NULL;
+    (*node)->parent = NULL;
+    free(*node);
+    *node = NULL;
+}
+
+void clear_decision_nodes(DecisionNode **root)
+{
+    if(root == NULL || *root == NULL)
+    {
+        return;
+    }
+    for(unsigned int i = 0; i < (*root)->children_count; i ++)
+    {
+        clear_decision_nodes(&(*root)->children[i]);
+    }
+    free_decision_node(root);
 }
