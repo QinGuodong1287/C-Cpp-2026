@@ -164,6 +164,10 @@ bool find_or_create_decision(DecisionNode *node, int selected_row, int selected_
     for(unsigned int found_node_index = 0; found_node_index < node->children_count; found_node_index ++)
     {
         DecisionNode *child = node->children[found_node_index];
+        if(child == NULL)
+        {
+            continue;
+        }
         if(child->new_position.row == selected_row && child->new_position.col == selected_col)
         {
             return search_decision_node_children(child, decision, NULL);

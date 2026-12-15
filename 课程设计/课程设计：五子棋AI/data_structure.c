@@ -269,16 +269,35 @@ void init_decision_node(DecisionNode *node, DecisionNode *parent)
 
 void add_decision_node_child(DecisionNode *node, DecisionNode *child)
 {
-    DecisionNode **new_children = (DecisionNode **)realloc(node->children, (node->children_count + 1) * sizeof(DecisionNode *));
-    if(new_children == NULL)
+    if(node == NULL || child == NULL)
     {
-        fprintf(stderr, "Cannnot allocate memory for new decision node.\n");
         return;
     }
-    new_children[node->children_count] = child;
+    unsigned int i = 0;
+    for(; i < node->children_count; i ++)
+    {
+        if(node->children[i] == NULL)
+        {
+            break;
+        }
+    }
     child->parent = node;
-    node->children = new_children;
-    node->children_count ++;
+    if(i < node->children_count)
+    {
+        node->children[i] = child;
+    }
+    else
+    {
+        DecisionNode **new_children = (DecisionNode **)realloc(node->children, (node->children_count + 1) * sizeof(DecisionNode *));
+        if(new_children == NULL)
+        {
+            fprintf(stderr, "Cannnot allocate memory for new decision node.\n");
+            return;
+        }
+        new_children[node->children_count] = child;
+        node->children = new_children;
+        node->children_count ++;
+    }
 }
 
 void free_decision_node(DecisionNode **node)
