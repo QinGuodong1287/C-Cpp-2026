@@ -50,5 +50,8 @@ main
 *.vcxproj.user
 x64/
 *.hint
+*.pyproj
 
 .vscode/
+
+__pycache__/

@@ -1,6 +1,7 @@
 #include "data_structure.h"
 
 #include <stdio.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -273,18 +274,22 @@ void add_decision_node_child(DecisionNode *node, DecisionNode *child)
     {
         return;
     }
-    unsigned int i = 0;
-    for(; i < node->children_count; i ++)
+    unsigned int first_index = node->children_count;
+    for(unsigned int i = 0; i < node->children_count; i ++)
     {
-        if(node->children[i] == NULL)
+        if(node->children[i] == child)
         {
-            break;
+            return;
+        }
+        if(node->children[i] == NULL && first_index >= node->children_count)
+        {
+            first_index = i;
         }
     }
     child->parent = node;
-    if(i < node->children_count)
+    if(first_index < node->children_count)
     {
-        node->children[i] = child;
+        node->children[first_index] = child;
     }
     else
     {
@@ -292,6 +297,7 @@ void add_decision_node_child(DecisionNode *node, DecisionNode *child)
         if(new_children == NULL)
         {
             fprintf(stderr, "Cannnot allocate memory for new decision node.\n");
+            fflush(stderr);
             return;
         }
         new_children[node->children_count] = child;
@@ -300,33 +306,45 @@ void add_decision_node_child(DecisionNode *node, DecisionNode *child)
     }
 }
 
+// This function will drop the reference to the children nodes, be careful when using it!
 void free_decision_node(DecisionNode **node)
 {
     if(node == NULL || *node == NULL)
     {
         return;
     }
-    (*node)->children_count = 0;
-    if((*node)->children != NULL)
+    DecisionNode *target_node = *node;
+    for(unsigned int i = 0; i < target_node->children_count; i ++)
     {
-        free((*node)->children);
-        (*node)->children = NULL;
+        if(target_node->children[i] == NULL)
+        {
+            continue;
+        }
+        target_node->children[i]->parent = NULL;
     }
-    DecisionNode *parent = (*node)->parent;
+    target_node->children_count = 0;
+    if(target_node->children != NULL)
+    {
+        free(target_node->children);
+        target_node->children = NULL;
+    }
+    DecisionNode *parent = target_node->parent;
     if(parent != NULL)
     {
         for(unsigned int i = 0; i < parent->children_count; i ++)
         {
-            if(parent->children[i] == *node)
+            if(parent->children[i] == target_node)
             {
                 parent->children[i] = NULL;
                 break;
             }
         }
     }
+    clear_lines_chain(&(target_node->lines));
     parent = NULL;
-    (*node)->parent = NULL;
-    free(*node);
+    target_node->parent = NULL;
+    free(target_node);
+    target_node = NULL;
     *node = NULL;
 }
 
@@ -338,7 +356,7 @@ void clear_decision_nodes(DecisionNode **root)
     }
     for(unsigned int i = 0; i < (*root)->children_count; i ++)
     {
-        clear_decision_nodes(&(*root)->children[i]);
+        clear_decision_nodes(&((*root)->children[i]));
     }
     free_decision_node(root);
 }

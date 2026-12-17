@@ -156,6 +156,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
     if(checked == NULL)
     {
         fprintf(stderr, "Cannot allocate memory for checked map.\n");
+        fflush(stderr);
         return false;
     }
     LinesChain *p_lines = lines;
@@ -167,6 +168,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
     if(lines == NULL)
     {
         fprintf(stderr, "Cannot allocate memory for lines chain.\n");
+        fflush(stderr);
         return false;
     }
     bool created = false;
@@ -184,6 +186,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
             clear_lines_chain(lines);
         }
         fprintf(stderr, "Cannot allocate memory for scores of blocks.\n");
+        fflush(stderr);
         return false;
     }
     // 记录棋子连线情况
@@ -248,14 +251,11 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
                     {
                         break;
                     }
-                    if(first_score <= 0)
+                    if(first_score <= 0 || map[cur_row][cur_col].chess != Blank)
                     {
                         break;
                     }
-                    if(map[cur_row][cur_col].chess == Blank)
-                    {
-                        block_scores[cur_row][cur_col] += first_score * factor;
-                    }
+                    block_scores[cur_row][cur_col] += first_score * factor;
                     first_score -= reduce_score;
                 }
             }
@@ -273,6 +273,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
         }
         putchar('\n');
     }
+    fflush(stdout);
 #endif
     if(created)
     {
@@ -317,6 +318,7 @@ bool update_block_scores_partially(
         }
         putchar('\n');
     }
+    fflush(stdout);
 #endif
     return false;
 }

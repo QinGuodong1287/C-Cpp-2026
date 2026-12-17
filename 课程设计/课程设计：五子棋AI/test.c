@@ -3,9 +3,19 @@
 #define _CRT_SECURE_NO_WARNINGS
 
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "data_structure.h"
 #include "evaluate.h"
+
+int test_main()
+{
+    // test_seek_chess_line();
+    // test_evaluate_single_block();
+    // test_new_and_free_decision_node();
+    // test_create_and_clear_decision_tree();
+    return 0;
+}
 
 void prepare_for_test(MapPtr *_map, MapPtr *_checked, int *_row, int *_col, char *_ch)
 {
@@ -73,6 +83,7 @@ void prepare_for_test(MapPtr *_map, MapPtr *_checked, int *_row, int *_col, char
     *_col = col;
     *_ch = ch;
     printf("(%d, %d)\n", row, col);
+    fflush(stdout);
 }
 
 void test_cleanup(MapPtr *_map, MapPtr *_checked)
@@ -93,6 +104,7 @@ void test_seek_chess_line()
     {
         Line *line = seek_chess_line(map, row, col, d, checked);
         printf("Direction %d: %d\n", d, line->pos_count);
+        fflush(stdout);
         free_line_object(&line);
     }
     test_cleanup(&map, &checked);
@@ -119,5 +131,37 @@ void test_evaluate_single_block()
     }
     int score = evaluate_single_block(map, row, col, new_chess);
     printf("Score: %d\n", score);
+    fflush(stdout);
     test_cleanup(&map, &checked);
+}
+
+void test_new_and_free_decision_node()
+{
+    system("pause");
+    for(unsigned int i = 0; i < 100000; i ++)
+    {
+        DecisionNode *node = new_decision_node(NULL);
+        free_decision_node(&node);
+    }
+    system("pause");
+}
+
+void test_create_and_clear_decision_tree()
+{
+    system("pause");
+    for(unsigned int i = 0; i < 1000; i ++)
+    {
+        DecisionNode *root = new_decision_node(NULL);
+        DecisionNode *current = root;
+        for(unsigned int j = 0; j < 1000; j ++)
+        {
+            DecisionNode *child = new_decision_node(current);
+            add_decision_node_child(current, child);
+            current = child;
+        }
+        current = NULL;
+        clear_decision_nodes(&root);
+        root = NULL;
+    }
+    system("pause");
 }

@@ -78,11 +78,12 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Position *
             DecisionNode *child = node->children[i];
             if(child == NULL)
             {
-                node->children[i] = new_decision_node(node);
-                child = node->children[i];
+                child = new_decision_node(node);
+                node->children[i] = child;
                 if(child == NULL)
                 {
                     fprintf(stderr, "Cannot allocate for decision tree nodes.\n");
+                    fflush(stderr);
                     return false;
                 }
                 child->new_position = target_positions[i];
@@ -161,7 +162,8 @@ bool find_or_create_decision(DecisionNode *node, int selected_row, int selected_
     {
         return false;
     }
-    for(unsigned int found_node_index = 0; found_node_index < node->children_count; found_node_index ++)
+    unsigned int found_node_index = 0;
+    for(; found_node_index < node->children_count; found_node_index ++)
     {
         DecisionNode *child = node->children[found_node_index];
         if(child == NULL)
@@ -170,13 +172,26 @@ bool find_or_create_decision(DecisionNode *node, int selected_row, int selected_
         }
         if(child->new_position.row == selected_row && child->new_position.col == selected_col)
         {
-            return search_decision_node_children(child, decision, NULL);
+            break;
         }
+    }
+    if(found_node_index < node->children_count)
+    {
+        for(unsigned int i = 0; i < node->children_count; i ++)
+        {
+            if(i == found_node_index)
+            {
+                continue;
+            }
+            clear_decision_nodes(&(node->children[i]));
+        }
+        return search_decision_node_children(node->children[found_node_index], decision, NULL);
     }
     DecisionNode *new_child = new_decision_node(node);
     if(new_child == NULL)
     {
         fprintf(stderr, "Cannnot allocate memory for new decision node.\n");
+        fflush(stderr);
         return false;
     }
     Chess my_chess = opponent_chess == Black ? White : Black;
@@ -191,24 +206,54 @@ bool find_or_create_decision(DecisionNode *node, int selected_row, int selected_
         }
     }
     new_child->map[selected_row][selected_col].chess = opponent_chess;
+    for(unsigned int i = 0; i < node->children_count; i ++)
+    {
+        if(node->children[i] == new_child)
+        {
+            continue;
+        }
+        clear_decision_nodes(&(node->children[i]));
+    }
     add_decision_node_child(node, new_child);
     return search_decision_node_children(new_child, decision, NULL);
 }
 
+// Need to free unreached nodes, or this program eats 2Gigabytes of RAM after once computing!
 bool switch_to_decision_child_node(DecisionNode **current, int row, int col)
 {
     if(current == NULL || *current == NULL)
     {
         return false;
     }
+    DecisionNode *previous = *current;
+    bool found = false;
+    unsigned int final_i = (*current)->children_count;
     for(unsigned int i = 0; i < (*current)->children_count; i ++)
     {
         DecisionNode *child = (*current)->children[i];
+        if(child == NULL)
+        {
+            continue;
+        }
         if(child->new_position.row == row && child->new_position.col == col)
         {
             *current = child;
+            final_i = i;
+            found = true;
             break;
         }
+    }
+    if(found)
+    {
+        for(unsigned int i = 0; i < previous->children_count; i ++)
+        {
+            if(i == final_i)
+            {
+                continue;
+            }
+            clear_decision_nodes(&(previous->children[i]));
+        }
+        free_decision_node(&previous);
     }
     return true;
 }
