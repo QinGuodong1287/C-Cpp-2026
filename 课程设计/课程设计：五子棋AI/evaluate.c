@@ -8,7 +8,7 @@
 #include "data_structure.h"
 #include "constants.h"
 #include "base_functions.h"
-#include "random.h"
+#include "io_functions.h"
 
 int evaluate_map_deprecated(Map map, int new_row, int new_col, Chess chess, Line *lines_tail)
 {
@@ -155,8 +155,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
     MapPtr checked = new_map();
     if(checked == NULL)
     {
-        fprintf(stderr, "Cannot allocate memory for checked map.\n");
-        fflush(stderr);
+        uni_print_err("Cannot allocate memory for checked map.\n");
         return false;
     }
     LinesChain *p_lines = lines;
@@ -167,8 +166,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
     }
     if(lines == NULL)
     {
-        fprintf(stderr, "Cannot allocate memory for lines chain.\n");
-        fflush(stderr);
+        uni_print_err("Cannot allocate memory for lines chain.\n");
         return false;
     }
     bool created = false;
@@ -185,8 +183,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
         {
             clear_lines_chain(lines);
         }
-        fprintf(stderr, "Cannot allocate memory for scores of blocks.\n");
-        fflush(stderr);
+        uni_print_err("Cannot allocate memory for scores of blocks.\n");
         return false;
     }
     // 记录棋子连线情况

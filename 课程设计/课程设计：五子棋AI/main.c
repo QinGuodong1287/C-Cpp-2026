@@ -7,6 +7,7 @@
 #include "random.h"
 // #include "evaluate.h"
 #include "tree.h"
+#include "io_functions.h"
 
 #ifdef TEST_MODE
 #include "test.h"
@@ -23,8 +24,7 @@ int main()
     DecisionNode *root = new_decision_node(NULL);
     if(root == NULL)
     {
-        fprintf(stderr, "Cannot create root decision node.\n");
-        fflush(stderr);
+        uni_print_err("Cannot create root decision node.\n");
         return 1;
     }
     char ch;
@@ -42,8 +42,7 @@ int main()
     }
     else
     {
-        fprintf(stderr, "Invalid chess type: %c\n", ch);
-        fflush(stderr);
+        uni_print_err("Invalid chess type: %c\n", ch);
         return 1;
     }
     Chess opponent_chess = my_chess == White ? Black : White;
@@ -55,23 +54,29 @@ int main()
     if(my_chess == Black) // I go first.
     {
         search_decision_node_children(current, &decision, NULL);
-        printf("%d %d\n", decision.row, decision.col);
-        fflush(stdout);
+        uni_printf("%d %d\n", decision.row, decision.col);
         switch_to_decision_child_node(&current, decision.row, decision.col);
+    }
+    else
+    {
+        uni_printf("OK\n");
     }
     while(running)
     {
-        if(scanf("%d%d", &row, &col) != 2 || (row == -1 || col == -1))
+        if(scanf("%d%d", &row, &col) != 2)
         {
-            fprintf(stderr, "The core is shut down.\n");
-            fflush(stderr);
+            uni_print_err("The core is shut down unexpectedly.\n");
             running = false;
             break;
         }
+        else if(row == -1 || col == -1)
+        {
+            running = false;
+            continue;
+        }
         find_or_create_decision(current, row, col, opponent_chess, &decision);
         switch_to_decision_child_node(&current, row, col);
-        printf("%d %d\n", decision.row, decision.col);
-        fflush(stdout);
+        uni_printf("%d %d\n", decision.row, decision.col);
         switch_to_decision_child_node(&current, decision.row, decision.col);
     }
     current = NULL;

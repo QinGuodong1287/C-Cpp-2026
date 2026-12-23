@@ -6,6 +6,7 @@
 #include "data_structure.h"
 #include "evaluate.h"
 #include "random.h"
+#include "io_functions.h"
 
 bool search_decision_node_children(DecisionNode *node, Position *decision, int *final_score)
 {
@@ -82,8 +83,7 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Position *
                 node->children[i] = child;
                 if(child == NULL)
                 {
-                    fprintf(stderr, "Cannot allocate for decision tree nodes.\n");
-                    fflush(stderr);
+                    uni_print_err("Cannot allocate for decision tree nodes.\n");
                     return false;
                 }
                 child->new_position = target_positions[i];
@@ -190,8 +190,7 @@ bool find_or_create_decision(DecisionNode *node, int selected_row, int selected_
     DecisionNode *new_child = new_decision_node(node);
     if(new_child == NULL)
     {
-        fprintf(stderr, "Cannnot allocate memory for new decision node.\n");
-        fflush(stderr);
+        uni_print_err("Cannnot allocate memory for new decision node.\n");
         return false;
     }
     Chess my_chess = opponent_chess == Black ? White : Black;

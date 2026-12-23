@@ -10,6 +10,7 @@ SIGNAL_CORE_DECISION = 3
 SIGNAL_GAME_END = 4
 SIGNAL_ASK_FOR_CORE_PATH = 5
 SIGNAL_CORE_READY = 6
+SIGNAL_CORE_STARTED = 7
 
 # Constants in graphics
 Size = collections.namedtuple("Size", ("width", "height"))
@@ -32,3 +33,4 @@ LINE_END_Y = WINDOW_SIZE.height // 2 + GAP_SPACE * 7
 IDLEING = 0
 PLAYER_TURN = 1
 AI_TURN = 2
+GAME_NOT_RUNNING = 3

@@ -10,7 +10,6 @@ from constants import *
 
 class Core:
     def __init__(self):
-        # self.tool_window = tool_window
         self.core_thread = threading.Thread(target=self.core_procedure)
         self.error_string = ""
         self.reply_queue = queue.Queue()
@@ -37,26 +36,45 @@ class Core:
         try:
             AI_core = subprocess.Popen(core_path, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             # AI_core = AICoreProcess(core_path)
-            threading.Thread(target=self.io_handler, args=(AI_core.stdout, self.stdout_lines)).start()
-            threading.Thread(target=self.io_handler, args=(AI_core.stderr, self.stderr_lines)).start()
+            threading.Thread(target=self.io_handler, args=(AI_core.stdout.readline, self.stdout_lines)).start()
+            threading.Thread(target=self.io_handler, args=(AI_core.stderr.readline, self.stderr_lines)).start()
         except Exception as e:
             self.error_string = str(e)
             self.reply_queue.put(SIGNAL_CORE_ERROR)
             self.reply_queue.put(str(e))
             return
+        def write(data: str):
+            nonlocal AI_core
+            AI_core.stdin.write(data.encode())
+            AI_core.stdin.flush()
+        self.reply_queue.put(SIGNAL_CORE_STARTED)
         self.reply_queue.put(SIGNAL_CHESS_ROLE)
         AI_chess_role = self.sending_queue.get().strip()
-        # sending_message = [AI_chess_role]
         self.sending_queue.task_done()
+        write(AI_chess_role + '\n')
+        AI_core_reply, AI_core_error = self.read()
+        if AI_core_error:
+            self.reply_queue.put(SIGNAL_CORE_ERROR)
+            self.reply_queue.put(AI_core_error.strip())
+            return
         self.reply_queue.put(SIGNAL_CORE_READY)
-        # (AI_core_reply, AI_core_error) = AI_core.communicate('\n'.join(sending_message).encode())
-        AI_core.stdin.write((AI_chess_role + '\n').encode())
-        AI_core.stdin.flush()
-        if AI_chess_role == 'W':
-            AI_core.stdin.write((self.sending_queue.get() + '\n').encode())
-            AI_core.stdin.flush()
-            self.sending_queue.task_done()
+        if AI_chess_role == 'B':
+            self.reply_queue.put(SIGNAL_CORE_DECISION)
+            self.reply_queue.put(AI_core_reply.strip())
+        else:
+            # write(self.sending_queue.get() + '\n')
+            # self.sending_queue.task_done()
+            pass
         while True:
+            player_decision = self.sending_queue.get()
+            self.sending_queue.task_done()
+            if player_decision == SIGNAL_GAME_END or player_decision.strip() == "-1 -1":
+                write("-1 -1\n")
+                break
+            # (AI_core_reply, AI_core_error) = AI_core.communicate('\n'.join((player_decision.strip(), '')).encode())
+            # AI_core.stdin.write((player_decision + '\n').encode())
+            # AI_core.stdin.flush()
+            write(player_decision + '\n')
             AI_core_reply, AI_core_error = self.read()
             if AI_core_error:
                 self.reply_queue.put(SIGNAL_CORE_ERROR)
@@ -64,27 +82,14 @@ class Core:
                 break
             self.reply_queue.put(SIGNAL_CORE_DECISION)
             self.reply_queue.put(AI_core_reply.strip())
-            player_decision = self.sending_queue.get()
-            # print("Received player decision:", player_decision)
-            self.sending_queue.task_done()
-            if player_decision == SIGNAL_GAME_END or player_decision == (-1, -1):
-                break
-            # (AI_core_reply, AI_core_error) = AI_core.communicate('\n'.join((player_decision.strip(), '')).encode())
-            AI_core.stdin.write((player_decision + '\n').encode())
-            AI_core.stdin.flush()
-        if not AI_core_error:
-            AI_core.stdin.write(b"-1 -1")
-            AI_core.stdin.flush()
-        # print("Received SIGNAL_GAME_END.")
         AI_core_return_code = AI_core.wait()
         self.reply_queue.put(SIGNAL_CORE_RETURN_CODE)
         self.reply_queue.put(AI_core_return_code)
         self.core_exited.set()
-        # print("Core exited.")
 
-    def io_handler(self, io_, q):
-        while not self.core_exited.is_set() and not io_.closed:
-            q.put(io_.readline())
+    def io_handler(self, io_readline, q):
+        while not self.core_exited.is_set():
+            q.put(io_readline())
 
     @staticmethod
     def read_nowait(q: queue.Queue) -> str:
@@ -98,7 +103,7 @@ class Core:
     def read(self) -> tuple:
         out = b""
         err = b""
-        while not out and not err:
+        while not self.core_exited.is_set() and not out and not err:
             try:
                 out = self.stdout_lines.get_nowait()
                 self.stdout_lines.task_done()

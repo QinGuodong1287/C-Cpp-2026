@@ -104,9 +104,9 @@ void test_seek_chess_line()
     {
         Line *line = seek_chess_line(map, row, col, d, checked);
         printf("Direction %d: %d\n", d, line->pos_count);
-        fflush(stdout);
         free_line_object(&line);
     }
+    fflush(stdout);
     test_cleanup(&map, &checked);
 }
 

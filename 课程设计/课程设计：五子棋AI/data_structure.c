@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "io_functions.h"
+
 int directions_mask(int row, int col)
 {
     int mask = 0;
@@ -296,8 +298,7 @@ void add_decision_node_child(DecisionNode *node, DecisionNode *child)
         DecisionNode **new_children = (DecisionNode **)realloc(node->children, (node->children_count + 1) * sizeof(DecisionNode *));
         if(new_children == NULL)
         {
-            fprintf(stderr, "Cannnot allocate memory for new decision node.\n");
-            fflush(stderr);
+            uni_print_err("Cannnot allocate memory for new decision node.\n");
             return;
         }
         new_children[node->children_count] = child;
