@@ -23,7 +23,7 @@ int evaluate_map_deprecated(Map map, int new_row, int new_col, Chess chess, Line
         return 0;
     }
     BlockScoresPtr block_scores = NULL;
-    // É¨Ãè¶Ô·½Æå×ÓÁ¬ÏßÇé¿ö
+    // æ‰«æå¯¹æ–¹æ£‹å­è¿çº¿æƒ…å†µ
     LinesChain lines;
     init_lines_chain(&lines);
     for(int row = 0; row < MAP_ROWS; row ++)
@@ -49,13 +49,14 @@ int evaluate_map_deprecated(Map map, int new_row, int new_col, Chess chess, Line
                 {
                     continue;
                 }
-                // ¹¹½¨Ò»ÌõÆå×ÓÁ¬Ïß
-                Line *new_line = seek_chess_line(map, row, col, direction, checked);
+                // æ„å»ºä¸€æ¡æ£‹å­è¿çº¿
+                // Line *new_line = seek_chess_line(map, row, col, direction, checked);
+                Line *new_line = seek_chess_line(map, row, col, direction);
                 if(new_line == NULL)
                 {
                     goto cleanup;
                 }
-                if(new_line->pos_count <= 1)
+                if(new_line->blocks_count <= 1)
                 {
                     free_line_object(&new_line);
                     continue;
@@ -65,7 +66,7 @@ int evaluate_map_deprecated(Map map, int new_row, int new_col, Chess chess, Line
             }
         }
     }
-    // ¸ù¾İ¶Ô·½Æå×ÓÁ¬ÏßÇé¿ö£¬¼ÆËãµ±Ç°Æå×ÓÂä×ÓÎ»ÖÃµÄµÃ·Ö
+    // æ ¹æ®å¯¹æ–¹æ£‹å­è¿çº¿æƒ…å†µï¼Œè®¡ç®—å½“å‰æ£‹å­è½å­ä½ç½®çš„å¾—åˆ†
     unsigned int max_in_lines_chess_count;
     for(max_in_lines_chess_count = 5; max_in_lines_chess_count > 0; max_in_lines_chess_count --)
     {
@@ -152,12 +153,14 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
     {
         return false;
     }
+    /*
     MapPtr checked = new_map();
     if(checked == NULL)
     {
         uni_print_err("Cannot allocate memory for checked map.\n");
         return false;
     }
+    */
     LinesChain *p_lines = lines;
     if(lines == NULL)
     {
@@ -169,24 +172,25 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
         uni_print_err("Cannot allocate memory for lines chain.\n");
         return false;
     }
-    bool created = false;
+    bool block_scores_created = false;
     if(block_scores == NULL)
     {
         block_scores = new_block_scores();
         memset(block_scores, 0, BLOCK_SCORES_SIZE);
-        created = true;
+        block_scores_created = true;
     }
     if(block_scores == NULL)
     {
-        free_map(&checked);
+        // free_map(&checked);
         if(p_lines == NULL)
         {
             clear_lines_chain(lines);
+            free(lines);
         }
         uni_print_err("Cannot allocate memory for scores of blocks.\n");
         return false;
     }
-    // ¼ÇÂ¼Æå×ÓÁ¬ÏßÇé¿ö
+    // è®°å½•æ£‹å­è¿çº¿æƒ…å†µ
     for(int row = 0; row < MAP_ROWS; row ++)
     {
         for(int col = 0; col < MAP_COLS; col ++)
@@ -195,14 +199,26 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
             {
                 continue;
             }
-            block_scores[row][col] = -1;
+            // block_scores[row][col] = -1;
+            if(map[row][col].chess == Black)
+            {
+                block_scores[row][col] = -1;
+            }
+            else if(map[row][col].chess == White)
+            {
+                block_scores[row][col] = -2;
+            }
+            else
+            {
+                block_scores[row][col] = 0;
+            }
             for(Direction direction = Direction_N; direction < Direction_S; direction ++)
             {
                 if(map[row][col].lines[direction] != NULL)
                 {
                     continue;
                 }
-                Line *new_line = seek_chess_line(map, row, col, direction, checked);
+                Line *new_line = seek_chess_line(map, row, col, direction);
                 if(new_line != NULL)
                 {
                     append_line_to_chain(lines, new_line);
@@ -211,7 +227,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
             }
         }
     }
-    // ¸üĞÂblock_scores£¨Ã¿¸ö¸ñ×ÓµÄ·ÖÊı£©
+    // æ›´æ–°block_scoresï¼ˆæ¯ä¸ªæ ¼å­çš„åˆ†æ•°ï¼‰
     for(int row = 0; row < MAP_ROWS; row ++)
     {
         for(int col = 0; col < MAP_COLS; col ++)
@@ -227,7 +243,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
                 {
                     continue;
                 }
-                unsigned int in_line_chess_count = line->pos_count;
+                unsigned int in_line_chess_count = line->blocks_count;
                 if(in_line_chess_count == 0 || in_line_chess_count > 5)
                 {
                     continue;
@@ -258,8 +274,8 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
             }
         }
     }
-    // ¼ÇÂ¼×îÖÕ·ÖÊı
-    // score = block_scores[new_row][new_col];
+    // è®°å½•æœ€ç»ˆåˆ†æ•°
+    /*
 #ifdef DEBUG
     puts("Scores of blocks:");
     for(int row = 0; row < MAP_ROWS; row ++)
@@ -272,15 +288,18 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
     }
     fflush(stdout);
 #endif
-    if(created)
+*/
+    if(block_scores_created)
     {
         free(block_scores);
         block_scores = NULL;
     }
-    free_map(&checked);
+    // free_map(&checked);
     if(p_lines == NULL)
     {
         clear_lines_chain(lines);
+        free(lines);
+        lines = NULL;
     }
     return true;
 }
@@ -321,23 +340,29 @@ bool update_block_scores_partially(
 }
 
 // The position (row, col) can be not the edge position of a line.
-Line *seek_chess_line(Map map, int row, int col, Direction direction, Map checked)
+Line *seek_chess_line(Map map, int row, int col, Direction direction)
 {
     Line *line = new_line_object();
+    if(line == NULL)
+    {
+        uni_print_err("Cannot allocate memory for a new line.\n");
+        return NULL;
+    }
     if(map[row][col].chess == Blank || direction < Direction_N || direction >= Direction_MAX)
     {
         return line;
     }
     Chess chess = map[row][col].chess;
     int chess_count = 1;
-    // ÍùÁ¬ÏßÄÚÌí¼ÓÆå×ÓÎ»ÖÃ
-    init_block(&checked[row][col], chess);
-    append_position_to_line(line, row, col);
+    // å¾€è¿çº¿å†…æ·»åŠ æ£‹å­ä½ç½®
+    // init_block(&checked[row][col], chess);
+    // append_position_to_line(line, row, col);
+    append_block_to_line(line, row, col, &map[row][col]);
     for(direction %= 4; direction < Direction_MAX; direction += 4)
     {
         int cur_row = row, cur_col = col;
         adjust_pos_func adjustor = adjustors[direction];
-        // ÍùÁ¬ÏßÄÚÌí¼ÓÆå×ÓÎ»ÖÃ
+        // å¾€è¿çº¿å†…æ·»åŠ æ£‹å­ä½ç½®
         for(; chess_count < 5; chess_count ++)
         {
             adjustor(&cur_row, &cur_col);
@@ -349,8 +374,9 @@ Line *seek_chess_line(Map map, int row, int col, Direction direction, Map checke
             {
                 break;
             }
-            init_block(&checked[cur_row][cur_col], chess);
-            append_position_to_line(line, cur_row, cur_col);
+            // init_block(&checked[cur_row][cur_col], chess);
+            // append_position_to_line(line, cur_row, cur_col);
+            append_block_to_line(line, cur_row, cur_col, &map[cur_row][cur_col]);
         }
     }
     if(chess_count > 1)
@@ -362,7 +388,7 @@ Line *seek_chess_line(Map map, int row, int col, Direction direction, Map checke
 
 Position *positions_near_line(Map map, Line *line, unsigned int *count)
 {
-    if(line == NULL || count == NULL || line->pos_count <= 1)
+    if(line == NULL || count == NULL || line->blocks_count <= 1)
     {
         return NULL;
     }
@@ -370,7 +396,7 @@ Position *positions_near_line(Map map, Line *line, unsigned int *count)
     int col_min = line->positions[0].col, col_max = line->positions[0].col;
     unsigned int row_min_index = 0, row_max_index = 0;
     unsigned int col_min_index = 0, col_max_index = 0;
-    for(unsigned int i = 1; i < line->pos_count; i ++)
+    for(unsigned int i = 1; i < line->blocks_count; i ++)
     {
         if(line->positions[i].row < pos_min.row)
         {

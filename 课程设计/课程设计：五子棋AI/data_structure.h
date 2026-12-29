@@ -11,6 +11,8 @@ typedef enum Chess
     White
 } Chess;
 
+#define opponent_chess(opponent) (opponent == Black ? White : Black)
+
 typedef struct Position
 {
     int row;
@@ -32,12 +34,15 @@ typedef enum Direction
     Direction_MAX
 } Direction;
 
-// struct LinesChain;
+struct LinesChain;
+struct Block;
 
 typedef struct Line
 {
     Position positions[5];
-    unsigned int pos_count;
+    struct Block *blocks[5];
+    // unsigned int pos_count;
+    unsigned int blocks_count;
     Direction direction; // We can guarantee that the direction follow that increases column number. (N, NE, E, SE)
     struct Line *next; // NOTICE: We can build a double-linked list, but I'm lazy. Say sorry to you for that.
     struct LinesChain *chain;
@@ -46,8 +51,8 @@ typedef struct Line
 Line *new_line_object();
 void init_line_object(Line *line);
 void free_line_object(Line **line);
-void append_position_to_line(Line *line, int row, int col);
-Position pop_position_from_line(Line *line);
+void append_block_to_line(Line *line, int row, int col, struct Block *block);
+void pop_block_from_line(Line *line, int *row, int *col, struct Block **block);
 
 typedef struct LinesChain
 {
@@ -85,13 +90,17 @@ typedef int (*BlockScoresPtr)[MAP_COLS];
 
 #define new_block_scores() ((BlockScoresPtr)malloc(BLOCK_SCORES_SIZE))
 
+/* NOTICE: For purpose of saving memory, we can remove member "map" and "lines" from type DecisionNode.
+ * We can even only use block_scores to store the map.
+ * Non-negative number indicates the score of the block, and negative number indeicated the chess.
+ * For negative number, odd number indicates black chess, and even number indicates white chess.*/
 typedef struct DecisionNode
 {
     struct DecisionNode *parent;
     Position new_position;
     Chess new_chess;
-    Map map;
-    LinesChain lines;
+    // Map map;
+    // LinesChain lines;
     BlockScores block_scores;
     bool block_scores_ready;
     unsigned int children_count;
@@ -105,7 +114,9 @@ void init_decision_node(DecisionNode *node, DecisionNode *parent);
 void add_decision_node_child(DecisionNode *node, DecisionNode *child);
 void free_decision_node(DecisionNode **node);
 void clear_decision_nodes(DecisionNode **root);
+DecisionNode *create_child_node(DecisionNode *parent, int new_row, int new_col, Chess new_chess);
 
 int directions_mask(int row, int col); // Bit 0 refers to directions can be reached, 1 refers to those cannot be reached.
+void print_block_scores(DecisionNode *node);
 
 #endif

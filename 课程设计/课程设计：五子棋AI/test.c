@@ -7,6 +7,7 @@
 
 #include "data_structure.h"
 #include "evaluate.h"
+#include "tree.h"
 
 int test_main()
 {
@@ -14,6 +15,8 @@ int test_main()
     // test_evaluate_single_block();
     // test_new_and_free_decision_node();
     // test_create_and_clear_decision_tree();
+    // test_build_decision_tree();
+    test_switch_decision_node();
     return 0;
 }
 
@@ -102,8 +105,9 @@ void test_seek_chess_line()
     prepare_for_test(&map, &checked, &row, &col, &c);
     for(Direction d = Direction_N; d < Direction_MAX; d ++)
     {
-        Line *line = seek_chess_line(map, row, col, d, checked);
-        printf("Direction %d: %d\n", d, line->pos_count);
+        // Line *line = seek_chess_line(map, row, col, d, checked);
+        Line *line = seek_chess_line(map, row, col, d);
+        printf("Direction %d: %u\n", d, line->blocks_count);
         free_line_object(&line);
     }
     fflush(stdout);
@@ -137,18 +141,24 @@ void test_evaluate_single_block()
 
 void test_new_and_free_decision_node()
 {
+#ifdef _WIN32
     system("pause");
+#endif
     for(unsigned int i = 0; i < 100000; i ++)
     {
         DecisionNode *node = new_decision_node(NULL);
         free_decision_node(&node);
     }
+#ifdef _WIN32
     system("pause");
+#endif
 }
 
 void test_create_and_clear_decision_tree()
 {
+#ifdef _WIN32
     system("pause");
+#endif
     for(unsigned int i = 0; i < 1000; i ++)
     {
         DecisionNode *root = new_decision_node(NULL);
@@ -163,5 +173,29 @@ void test_create_and_clear_decision_tree()
         clear_decision_nodes(&root);
         root = NULL;
     }
+#ifdef _WIN32
     system("pause");
+#endif
+}
+
+void test_build_decision_tree()
+{
+    DecisionNode *root = new_decision_node(NULL);
+    search_decision_node_children(root, NULL, NULL);
+    clear_decision_nodes(&root);
+}
+
+void test_switch_decision_node()
+{
+    DecisionNode *root = new_decision_node(NULL);
+    Position decision = {-1, -1};
+    find_or_create_decision(root, 3, 8, Black, &decision);
+    DecisionNode *current = root;
+    switch_to_decision_child_node(&current, 3, 8);
+    switch_to_decision_child_node(&current, decision.row, decision.col);
+    switch_to_decision_child_node(&current, 7, 3);
+    switch_to_decision_child_node(&current, decision.row, decision.col);
+    root = NULL;
+    // clear_decision_nodes(&current);
+    current = NULL;
 }

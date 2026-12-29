@@ -50,12 +50,13 @@ Line *new_line_object()
 
 void init_line_object(Line *line)
 {
-    line->pos_count = 0;
+    line->blocks_count = 0;
     line->direction = Direction_MAX;
     for(unsigned int i = 0; i < 5; i ++)
     {
         line->positions[i].row = -1;
         line->positions[i].col = -1;
+        line->blocks[i] = NULL;
     }
     line->next = NULL;
     line->chain = NULL;
@@ -67,52 +68,83 @@ void free_line_object(Line **line)
     {
         return;
     }
+    for(unsigned int i = 0; i < 5; i ++)
+    {
+        if((*line)->blocks[i] == NULL)
+        {
+            continue;
+        }
+        Block *block = (*line)->blocks[i];
+        for(unsigned int j = 0; j < 4; j ++)
+        {
+            if(block->lines[j] == *line)
+            {
+                block->lines[j] = NULL;
+                break;
+            }
+        }
+        (*line)->blocks[i] = NULL;
+    }
     free(*line);
     *line = NULL;
 }
 
-void append_position_to_line(Line *line, int row, int col)
+void append_block_to_line(Line *line, int row, int col, Block *block)
 {
-    if(line->pos_count >= 5)
+    if(line->blocks_count >= 5)
     {
-        line->pos_count = 5;
+        line->blocks_count = 5;
         return;
     }
-    line->positions[line->pos_count].row = row;
-    line->positions[line->pos_count].col = col;
-    unsigned int old_pos_count = line->pos_count ++;
+    line->positions[line->blocks_count].row = row;
+    line->positions[line->blocks_count].col = col;
+    line->blocks[line->blocks_count] = block;
+    unsigned int old_blocks_count = line->blocks_count ++;
     LinesChain *chain = line->chain;
     if(chain == NULL)
     {
         return;
     }
-    if(chain->lines_counter[old_pos_count] > 0)
+    if(chain->lines_counter[old_blocks_count] > 0)
     {
-        chain->lines_counter[old_pos_count] --;
+        chain->lines_counter[old_blocks_count] --;
     }
-    chain->lines_counter[line->pos_count] ++;
+    chain->lines_counter[line->blocks_count] ++;
 }
 
-Position pop_position_from_line(Line *line)
+void pop_block_from_line(Line *line, int *row, int *col, Block **block)
 {
     Position last_position = {-1, -1};
-    if(line->pos_count == 0)
+    Block *last_block = NULL;
+    if(line->blocks_count == 0)
     {
-        return last_position;
+        return;
     }
-    unsigned int old_pos_count = line->pos_count --;
+    unsigned int old_pos_count = line->blocks_count --;
     LinesChain *chain = line->chain;
     if(chain == NULL)
     {
-        return last_position;
+        return;
     }
     if(chain->lines_counter[old_pos_count] > 0)
     {
         chain->lines_counter[old_pos_count] --;
     }
-    last_position = line->positions[line->pos_count];
-    chain->lines_counter[line->pos_count] ++;
-    return last_position;
+    last_position = line->positions[line->blocks_count];
+    last_block = line->blocks[line->blocks_count];
+    chain->lines_counter[line->blocks_count] ++;
+    if(row != NULL)
+    {
+        *row = last_position.row;
+    }
+    if(col != NULL)
+    {
+        *col = last_position.col;
+    }
+    if(block != NULL)
+    {
+        *block = last_block;
+    }
 }
 
 void init_lines_chain(LinesChain *head)
@@ -145,7 +177,8 @@ void append_line_to_chain(LinesChain *head, Line *line)
     */
     head->tail->next = line;
     head->tail = line;
-    head->lines_counter[line->pos_count] ++;
+    // head->lines_counter[line->pos_count] ++;
+    head->lines_counter[line->blocks_count] ++;
     line->chain = head;
 }
 
@@ -175,9 +208,15 @@ void pop_line_from_chain(LinesChain *head, Line *line)
     {
         head->tail = prev;
     }
+    /*
     if(head->lines_counter[line->pos_count] > 0)
     {
         head->lines_counter[line->pos_count] --;
+    }
+    */
+    if(head->lines_counter[line->blocks_count] > 0)
+    {
+        head->lines_counter[line->blocks_count] --;
     }
 }
 
@@ -236,6 +275,27 @@ void free_map(MapPtr *map)
     *map = NULL;
 }
 
+void print_block_scores(DecisionNode *node)
+{
+    if(node == NULL)
+    {
+        return;
+    }
+    printf("-> (switch to) %d %d | %d\n", node->new_position.row, node->new_position.col, node->new_chess);
+    for(int row = 0; row < MAP_ROWS; row ++)
+    {
+        for(int col = 0; col < MAP_COLS; col ++)
+        {
+            printf("%d\t", node->block_scores[row][col]);
+        }
+        putchar('\n');
+    }
+    putchar('\n');
+#ifndef DISABLE_OUTPUT_FLUSH
+    fflush(stdout);
+#endif
+}
+
 DecisionNode *new_decision_node(DecisionNode *parent)
 {
     DecisionNode *new_node = (DecisionNode *)malloc(sizeof(DecisionNode));
@@ -253,21 +313,36 @@ void init_decision_node(DecisionNode *node, DecisionNode *parent)
     {
         return;
     }
-    node->parent = parent;
+    // node->parent = parent;
     node->new_position.row = -1;
     node->new_position.col = -1;
     node->new_chess = Blank;
-    memset(node->map, Blank, sizeof(Map));
+    /*
+    for(int row = 0; row < MAP_ROWS; row ++)
+    {
+        for(int col = 0; col < MAP_COLS; col ++)
+        {
+            init_block(&(node->map[row][col]), Blank);
+        }
+    }
     init_lines_chain(&(node->lines));
+    */
     memset(node->block_scores, 0, BLOCK_SCORES_SIZE);
     node->block_scores_ready = false;
     node->children_count = DEFAULT_DECISIION_NODE_CHILDREN_COUNT;
     node->children = (DecisionNode **)malloc(node->children_count * sizeof(DecisionNode *));
-    if(node->children == NULL)
+    if(node->children != NULL)
     {
-        return;
+        memset(node->children, 0, node->children_count * sizeof(DecisionNode *));
     }
-    memset(node->children, 0, node->children_count * sizeof(DecisionNode *));
+    if(parent != NULL)
+    {
+        add_decision_node_child(parent, node);
+    }
+    else
+    {
+        node->parent = NULL;
+    }
 }
 
 void add_decision_node_child(DecisionNode *node, DecisionNode *child)
@@ -341,7 +416,7 @@ void free_decision_node(DecisionNode **node)
             }
         }
     }
-    clear_lines_chain(&(target_node->lines));
+    // clear_lines_chain(&(target_node->lines));
     parent = NULL;
     target_node->parent = NULL;
     free(target_node);
@@ -360,4 +435,58 @@ void clear_decision_nodes(DecisionNode **root)
         clear_decision_nodes(&((*root)->children[i]));
     }
     free_decision_node(root);
+}
+
+DecisionNode *create_child_node(DecisionNode *parent, int new_row, int new_col, Chess new_chess)
+{
+    DecisionNode *child = new_decision_node(parent);
+    if(child == NULL)
+    {
+        uni_print_err("Cannnot allocate memory for new child decision node.\n");
+        return NULL;
+    }
+    child->new_position.row = new_row;
+    child->new_position.col = new_col;
+    child->new_chess = new_chess;
+    int new_chess_id;
+    if(new_chess == Black)
+    {
+        new_chess_id = -1;
+    }
+    else if(new_chess == White)
+    {
+        new_chess_id = -2;
+    }
+    else
+    {
+        new_chess_id = 0;
+    }
+    if(parent != NULL)
+    {
+        /*
+        for(int row = 0; row < MAP_ROWS; row ++)
+        {
+            for(int col = 0; col < MAP_COLS; col ++)
+            {
+                init_block(&(new_child->map[row][col]), node->map[row][col].chess);
+            }
+        }
+        new_child->map[selected_row][selected_col].chess = opponent_chess;
+        */
+        // Don't use memcpy() here, because it can add the parent node's block scores to the child's.
+        // memcpy(new_child->block_scores, node->block_scores, BLOCK_SCORES_SIZE);
+        for(int row = 0; row < MAP_ROWS; row ++)
+        {
+            for(int col = 0; col < MAP_COLS; col ++)
+            {
+                child->block_scores[row][col] = parent->block_scores[row][col] < 0 ? parent->block_scores[row][col] : 0;
+            }
+        }
+    }
+    else
+    {
+        memset(child->block_scores, 0, BLOCK_SCORES_SIZE);
+    }
+    child->block_scores[new_row][new_col] = new_chess_id;
+    return child;
 }

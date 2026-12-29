@@ -2,6 +2,8 @@
 
 #include <stdio.h>
 #include <stdbool.h>
+#include <string.h>
+#include <stdlib.h>
 
 #include "data_structure.h"
 #include "evaluate.h"
@@ -10,26 +12,67 @@
 
 bool search_decision_node_children(DecisionNode *node, Position *decision, int *final_score)
 {
-    return search_decision_node_children_sub(node, 1, decision, final_score);
+    MapPtr map = new_map();
+    if(map == NULL)
+    {
+        uni_print_err("search_decision_node_children(): Cannot allocate memory for map.\n");
+        return false;
+    }
+    // Build up the map.
+    for(int row = 0; row < MAP_ROWS; row ++)
+    {
+        for(int col = 0; col < MAP_COLS; col ++)
+        {
+            Chess chess;
+            int block_score = node->block_scores[row][col];
+            if(block_score < 0)
+            {
+                chess = block_score % 2 != 0 ? Black : White;
+            }
+            else
+            {
+                chess = Blank;
+            }
+            init_block(&map[row][col], chess);
+        }
+    }
+    bool result = search_decision_node_children_sub(node, 1, map, decision, final_score);
+    free_map(&map);
+    return result;
 }
 
-bool search_decision_node_children_sub(DecisionNode *node, int depth, Position *decision, int *score)
+bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, Position *decision, int *score)
 {
     if(node == NULL)
     {
+        uni_print_err("node is NULL.\n");
         return false;
     }
     if(depth > MAX_SEARCH_DEPTH)
     {
         return true;
     }
-    Position target_positions[DEFAULT_DECISIION_NODE_CHILDREN_COUNT] = {{-1, -1}};
-    int children_scores[DEFAULT_DECISIION_NODE_CHILDREN_COUNT] = {0};
+    unsigned int children_count = node->children_count;
+    Position *target_positions = (Position *)malloc(children_count * sizeof(Position));
+    if(target_positions == NULL)
+    {
+        uni_print_err("Cannot allocate memory for target positions.\n");
+        return false;
+    }
+    int *children_scores = (int *)malloc(children_count * sizeof(int));
+    if(children_scores == NULL)
+    {
+        free(target_positions);
+        target_positions = NULL;
+        uni_print_err("Cannot allocate memory for scores of children nodes.\n");
+        return false;
+    }
+    memset(children_scores, 0, children_count * sizeof(int));
     unsigned int i = 0;
-    while(i < DEFAULT_DECISIION_NODE_CHILDREN_COUNT)
+    while(i < children_count)
     {
         target_positions[i] = random_position();
-        if(node->map[target_positions[i].row][target_positions[i].col].chess != Blank)
+        if(map[target_positions[i].row][target_positions[i].col].chess != Blank)
         {
             continue;
         }
@@ -46,11 +89,14 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Position *
             i ++;
         }
     }
-    Chess new_chess = node->new_chess == Black ? White : Black;
+    // Chess new_chess = node->new_chess == Black ? White : Black;
+    Chess new_chess = opponent_chess(node->new_chess);
     // Chess opponent_chess = new_chess == White ? Black : White;
     if(!node->block_scores_ready)
     {
-        evaluate_map(node->map, new_chess, &(node->lines), node->block_scores);
+        // evaluate_map(node->map, new_chess, NULL, node->block_scores);
+        // We won't use the map inside the node.
+        evaluate_map(map, new_chess, NULL, node->block_scores);
         node->block_scores_ready = true;
     }
     int max_score = 0;
@@ -74,32 +120,77 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Position *
     }
     if(depth < MAX_SEARCH_DEPTH)
     {
-        for(unsigned int i = 0; i < node->children_count; i ++)
+        bool *position_exists = (bool *)malloc(children_count * sizeof(bool));
+        memset(position_exists, 0, children_count * sizeof(bool));
+        DecisionNode *child;
+        bool search_result;
+        // Handle existing child nodes.
+        for(unsigned int i = 0; i < children_count; i ++)
         {
-            DecisionNode *child = node->children[i];
+            child = node->children[i];
             if(child == NULL)
             {
-                child = new_decision_node(node);
-                node->children[i] = child;
-                if(child == NULL)
-                {
-                    uni_print_err("Cannot allocate for decision tree nodes.\n");
-                    return false;
-                }
-                child->new_position = target_positions[i];
-                child->new_chess = new_chess;
-                for(int row = 0; row < MAP_ROWS; row ++)
-                {
-                    for(int col = 0; col < MAP_COLS; col ++)
-                    {
-                        init_block(&(child->map[row][col]), node->map[row][col].chess);
-                    }
-                }
-                child->map[target_positions[i].row][target_positions[i].col].chess = new_chess;
+                continue;
             }
-            if(!search_decision_node_children_sub(child, depth + 1, NULL, &children_scores[i]))
+            unsigned int j;
+            for(j = 0; j < children_count; j ++)
             {
-                return false;
+                if(positions_equal(target_positions[j], child->new_position))
+                {
+                    position_exists[j] = true;
+                    break;
+                }
+            }
+            // Passing through the computed node, don't forget update the map!
+            map[child->new_position.row][child->new_position.col].chess = child->new_chess;
+            search_result = search_decision_node_children_sub(child, depth + 1, map, NULL, &children_scores[i]);
+            map[child->new_position.row][child->new_position.col].chess = Blank;
+            if(!search_result)
+            {
+                free(position_exists);
+                position_exists = NULL;
+                goto failure_cleanup;
+            }
+        }
+        // Handle not existing child nodes.
+        for(unsigned int i = 0; i < children_count; i ++)
+        {
+            if(position_exists[i])
+            {
+                continue;
+            }
+            if(map[target_positions[i].row][target_positions[i].col].chess != Blank)
+            {
+                continue;
+            }
+            child = new_decision_node(node);
+            if(child == NULL)
+            {
+                uni_print_err("Cannot allocate for decision tree nodes.\n");
+                free(position_exists);
+                position_exists = NULL;
+                goto failure_cleanup;
+            }
+            child->new_position = target_positions[i];
+            child->new_chess = new_chess;
+            /*
+            for(int row = 0; row < MAP_ROWS; row ++)
+            {
+                for(int col = 0; col < MAP_COLS; col ++)
+                {
+                    init_block(&(child->map[row][col]), node->map[row][col].chess);
+                }
+            }
+            child->map[target_positions[i].row][target_positions[i].col].chess = new_chess;
+            */
+            map[target_positions[i].row][target_positions[i].col].chess = new_chess;
+            search_result = search_decision_node_children_sub(child, depth + 1, map, NULL, &children_scores[i]);
+            map[target_positions[i].row][target_positions[i].col].chess = Blank;
+            if(!search_result)
+            {
+                free(position_exists);
+                position_exists = NULL;
+                goto failure_cleanup;
             }
         }
     }
@@ -110,7 +201,7 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Position *
         {
             unsigned int max_score_index = 0;
             int max_score = children_scores[0];
-            for(unsigned int i = 1; i < DEFAULT_DECISIION_NODE_CHILDREN_COUNT; i ++)
+            for(unsigned int i = 1; i < node->children_count; i ++)
             {
                 if(children_scores[i] > max_score)
                 {
@@ -131,7 +222,7 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Position *
         {
             unsigned int min_score_index = 0;
             int min_score = children_scores[0];
-            for(unsigned int i = 1; i < DEFAULT_DECISIION_NODE_CHILDREN_COUNT; i ++)
+            for(unsigned int i = 1; i < node->children_count; i ++)
             {
                 if(children_scores[i] < min_score)
                 {
@@ -153,7 +244,17 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Position *
             }
         }
     }
+    free(target_positions);
+    target_positions = NULL;
+    free(children_scores);
+    children_scores = NULL;
     return true;
+failure_cleanup:
+    free(target_positions);
+    target_positions = NULL;
+    free(children_scores);
+    children_scores = NULL;
+    return false;
 }
 
 bool find_or_create_decision(DecisionNode *node, int selected_row, int selected_col, Chess opponent_chess, Position *decision)
@@ -162,8 +263,9 @@ bool find_or_create_decision(DecisionNode *node, int selected_row, int selected_
     {
         return false;
     }
+    unsigned int children_count = node->children_count;
     unsigned int found_node_index = 0;
-    for(; found_node_index < node->children_count; found_node_index ++)
+    for(; found_node_index < children_count; found_node_index ++)
     {
         DecisionNode *child = node->children[found_node_index];
         if(child == NULL)
@@ -175,9 +277,9 @@ bool find_or_create_decision(DecisionNode *node, int selected_row, int selected_
             break;
         }
     }
-    if(found_node_index < node->children_count)
+    if(found_node_index < children_count)
     {
-        for(unsigned int i = 0; i < node->children_count; i ++)
+        for(unsigned int i = 0; i < children_count; i ++)
         {
             if(i == found_node_index)
             {
@@ -187,33 +289,25 @@ bool find_or_create_decision(DecisionNode *node, int selected_row, int selected_
         }
         return search_decision_node_children(node->children[found_node_index], decision, NULL);
     }
-    DecisionNode *new_child = new_decision_node(node);
+    DecisionNode *new_child = create_child_node(node, selected_row, selected_col, opponent_chess);
     if(new_child == NULL)
     {
-        uni_print_err("Cannnot allocate memory for new decision node.\n");
         return false;
     }
-    Chess my_chess = opponent_chess == Black ? White : Black;
-    new_child->new_position.row = selected_row;
-    new_child->new_position.col = selected_col;
-    new_child->new_chess = opponent_chess;
-    for(int row = 0; row < MAP_ROWS; row ++)
-    {
-        for(int col = 0; col < MAP_COLS; col ++)
-        {
-            init_block(&(new_child->map[row][col]), node->map[row][col].chess);
-        }
-    }
-    new_child->map[selected_row][selected_col].chess = opponent_chess;
-    for(unsigned int i = 0; i < node->children_count; i ++)
+    bool new_child_exists = false;
+    for(unsigned int i = 0; i < children_count; i ++)
     {
         if(node->children[i] == new_child)
         {
+            new_child_exists = true;
             continue;
         }
         clear_decision_nodes(&(node->children[i]));
     }
-    add_decision_node_child(node, new_child);
+    if(!new_child_exists)
+    {
+        add_decision_node_child(node, new_child); // Avoid double-free.
+    }
     return search_decision_node_children(new_child, decision, NULL);
 }
 
@@ -224,35 +318,54 @@ bool switch_to_decision_child_node(DecisionNode **current, int row, int col)
     {
         return false;
     }
+    // uni_fprintf(stdout, "About to find position: (%d, %d)\n", row, col);
     DecisionNode *previous = *current;
+    DecisionNode *child;
     bool found = false;
     unsigned int final_i = (*current)->children_count;
     for(unsigned int i = 0; i < (*current)->children_count; i ++)
     {
-        DecisionNode *child = (*current)->children[i];
+        child = (*current)->children[i];
         if(child == NULL)
         {
             continue;
         }
+        // uni_fprintf(stdout, "Processing the position: (%d, %d)\n", child->new_position.row, child->new_position.col);
         if(child->new_position.row == row && child->new_position.col == col)
         {
+            // print_block_scores(child);
             *current = child;
             final_i = i;
             found = true;
             break;
         }
     }
-    if(found)
+    if(!found)
     {
+        // We should handle the situation that expected child node does not exists here.
+        child = create_child_node(NULL, row, col, opponent_chess(previous->new_chess));
+        if(child == NULL)
+        {
+            return false;
+        }
         for(unsigned int i = 0; i < previous->children_count; i ++)
         {
-            if(i == final_i)
+            if(previous->children[i] == child)
             {
-                continue;
+                final_i = i;
+                break;
             }
-            clear_decision_nodes(&(previous->children[i]));
         }
-        free_decision_node(&previous);
+        uni_fprintf(stdout, "\n");
     }
+    for(unsigned int i = 0; i < previous->children_count; i ++)
+    {
+        if(i == final_i)
+        {
+            continue;
+        }
+        clear_decision_nodes(&(previous->children[i]));
+    }
+    free_decision_node(&previous);
     return true;
 }

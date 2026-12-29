@@ -11,7 +11,7 @@ void evaluate_map(Map map, Chess chess, LinesChain *lines, BlockScores block_sco
 bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockScores block_scores, int factor);
 bool update_block_scores_partially(
     Map map, int new_row, int new_col, Chess chess, LinesChain *lines, BlockScores block_scores, int factor);
-Line *seek_chess_line(Map map, int row, int col, Direction direction, Map checked);
+Line *seek_chess_line(Map map, int row, int col, Direction direction);
 Position *positions_near_line(Map map, Line *line, unsigned int *count);
 
 #endif
