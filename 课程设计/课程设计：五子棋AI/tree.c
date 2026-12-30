@@ -52,6 +52,11 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, P
     {
         return true;
     }
+    else if(depth <= 0)
+    {
+        uni_print_err("search_decision_node_children_sub(): depth must be a positive integer.\n");
+        return false;
+    }
     unsigned int children_count = node->children_count;
     Position *target_positions = (Position *)malloc(children_count * sizeof(Position));
     if(target_positions == NULL)
@@ -59,7 +64,7 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, P
         uni_print_err("Cannot allocate memory for target positions.\n");
         return false;
     }
-    int *children_scores = (int *)malloc(children_count * sizeof(int));
+    int *children_scores = (int *)malloc(children_count * sizeof(int)); // `children_scores` is lined up to `target_positions`.
     if(children_scores == NULL)
     {
         free(target_positions);
@@ -107,9 +112,12 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, P
         {
             if(node->block_scores[row][col] > max_score || (max_score_updated && node->block_scores[row][col] == max_score))
             {
-                for(unsigned int i = 9; i > 0; i --)
+                if(children_count > 1)
                 {
-                    target_positions[i] = target_positions[i - 1];
+                    for(unsigned int i = children_count - 1; i > 0; i --)
+                    {
+                        target_positions[i] = target_positions[i - 1];
+                    }
                 }
                 target_positions[0].row = row;
                 target_positions[0].col = col;
@@ -118,10 +126,18 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, P
             }
         }
     }
+    unsigned int *child_indexes = NULL;
     if(depth < MAX_SEARCH_DEPTH)
     {
         bool *position_exists = (bool *)malloc(children_count * sizeof(bool));
+        child_indexes = (unsigned int *)malloc(children_count * sizeof(unsigned int));
+        if(position_exists == NULL)
+        {
+            uni_print_err("search_decision_node_children_sub(): Cannot allocate memory for existing states and child indexes of target positions.\n");
+            goto failure_cleanup;
+        }
         memset(position_exists, 0, children_count * sizeof(bool));
+        memset(child_indexes, 0, children_count * sizeof(unsigned int));
         DecisionNode *child;
         bool search_result;
         // Handle existing child nodes.
@@ -132,12 +148,12 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, P
             {
                 continue;
             }
-            unsigned int j;
-            for(j = 0; j < children_count; j ++)
+            for(unsigned int j = 0; j < children_count; j ++)
             {
                 if(positions_equal(target_positions[j], child->new_position))
                 {
                     position_exists[j] = true;
+                    child_indexes[j] = i;
                     break;
                 }
             }
@@ -147,9 +163,7 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, P
             map[child->new_position.row][child->new_position.col].chess = Blank;
             if(!search_result)
             {
-                free(position_exists);
-                position_exists = NULL;
-                goto failure_cleanup;
+                goto search_children_failure_cleanup;
             }
         }
         // Handle not existing child nodes.
@@ -163,13 +177,11 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, P
             {
                 continue;
             }
-            child = new_decision_node(node);
+            child = new_decision_node_ex(node, &child_indexes[i]);
             if(child == NULL)
             {
                 uni_print_err("Cannot allocate for decision tree nodes.\n");
-                free(position_exists);
-                position_exists = NULL;
-                goto failure_cleanup;
+                goto search_children_failure_cleanup;
             }
             child->new_position = target_positions[i];
             child->new_chess = new_chess;
@@ -188,61 +200,89 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, P
             map[target_positions[i].row][target_positions[i].col].chess = Blank;
             if(!search_result)
             {
-                free(position_exists);
-                position_exists = NULL;
-                goto failure_cleanup;
+                goto search_children_failure_cleanup;
             }
+            position_exists[i] = true;
+        }
+        if(false)
+        {
+search_children_failure_cleanup:
+            free(position_exists);
+            position_exists = NULL;
+            free(child_indexes);
+            child_indexes = NULL;
+            goto failure_cleanup;
+        }
+        free(position_exists);
+        position_exists = NULL;
+    }
+    else
+    {
+        // The last depth
+        for(unsigned int i = 0; i < children_count; i ++)
+        {
+            children_scores[i] = node->block_scores[target_positions[i].row][target_positions[i].col];
         }
     }
     // Update the score.
-    if(decision != NULL)
+    if(depth % 2 == 1) // My turn finished
     {
-        if(depth == 1)
+        unsigned int max_score_index = 0;
+        int max_score = children_scores[0];
+        for(unsigned int i = 1; i < node->children_count; i ++)
         {
-            unsigned int max_score_index = 0;
-            int max_score = children_scores[0];
-            for(unsigned int i = 1; i < node->children_count; i ++)
+            if(children_scores[i] > max_score)
             {
-                if(children_scores[i] > max_score)
-                {
-                    max_score = children_scores[i];
-                    max_score_index = i;
-                }
-            }
-            if(score != NULL)
-            {
-                *score = max_score;
-            }
-            if(decision != NULL)
-            {
-                *decision = target_positions[max_score_index];
+                max_score = children_scores[i];
+                max_score_index = i;
             }
         }
-        else if(depth > 0)
+        if(score != NULL)
         {
-            unsigned int min_score_index = 0;
-            int min_score = children_scores[0];
-            for(unsigned int i = 1; i < node->children_count; i ++)
+            *score = max_score;
+        }
+        if(decision != NULL)
+        {
+            *decision = target_positions[max_score_index];
+        }
+    }
+    else // Opponent turn finished
+    {
+        if(child_indexes != NULL)
+        {
+            for(unsigned int i = 0; i < children_count; i ++)
             {
-                if(children_scores[i] < min_score)
+                DecisionNode *child = node->children[child_indexes[i]];
+                if(child == NULL)
                 {
-                    min_score = children_scores[i];
-                    min_score_index = i;
+                    continue;
                 }
-            }
-            if(depth % 2 == 1)
-            {
-                min_score += node->block_scores[node->new_position.row][node->new_position.col];
-            }
-            if(score != NULL)
-            {
-                *score = min_score;
-            }
-            if(decision != NULL)
-            {
-                *decision = target_positions[min_score_index];
+                children_scores[i] += node->block_scores[child->new_position.row][child->new_position.col];
             }
         }
+        unsigned int min_score_index = 0;
+        int min_score = children_scores[0];
+        for(unsigned int i = 1; i < node->children_count; i ++)
+        {
+            if(children_scores[i] < min_score)
+            {
+                min_score = children_scores[i];
+                min_score_index = i;
+            }
+        }
+        if(score != NULL)
+        {
+            *score = min_score;
+        }
+        if(decision != NULL)
+        {
+            *decision = target_positions[min_score_index];
+        }
+    }
+    if(child_indexes != NULL)
+    {
+        free(child_indexes);
+        child_indexes = NULL;
     }
     free(target_positions);
     target_positions = NULL;
@@ -250,6 +290,11 @@ bool search_decision_node_children_sub(DecisionNode *node, int depth, Map map, P
     children_scores = NULL;
     return true;
 failure_cleanup:
+    if(child_indexes != NULL)
+    {
+        free(child_indexes);
+        child_indexes = NULL;
+    }
     free(target_positions);
     target_positions = NULL;
     free(children_scores);
@@ -348,6 +393,7 @@ bool switch_to_decision_child_node(DecisionNode **current, int row, int col)
         {
             return false;
         }
+        *current = child;
         for(unsigned int i = 0; i < previous->children_count; i ++)
         {
             if(previous->children[i] == child)
@@ -356,7 +402,7 @@ bool switch_to_decision_child_node(DecisionNode **current, int row, int col)
                 break;
             }
         }
-        uni_fprintf(stdout, "\n");
+        // uni_fprintf(stdout, "\n");
     }
     for(unsigned int i = 0; i < previous->children_count; i ++)
     {

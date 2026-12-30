@@ -244,7 +244,7 @@ bool update_block_scores_fully(Map map, Chess chess, LinesChain *lines, BlockSco
                     continue;
                 }
                 unsigned int in_line_chess_count = line->blocks_count;
-                if(in_line_chess_count == 0 || in_line_chess_count > 5)
+                if(in_line_chess_count == 0 || in_line_chess_count >= 5) // Be cautious to overflow.
                 {
                     continue;
                 }

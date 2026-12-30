@@ -296,18 +296,18 @@ void print_block_scores(DecisionNode *node)
 #endif
 }
 
-DecisionNode *new_decision_node(DecisionNode *parent)
+DecisionNode *new_decision_node_ex(DecisionNode *parent, unsigned int *child_index)
 {
     DecisionNode *new_node = (DecisionNode *)malloc(sizeof(DecisionNode));
     if(new_node == NULL)
     {
         return NULL;
     }
-    init_decision_node(new_node, parent);
+    init_decision_node_ex(new_node, parent, child_index);
     return new_node;
 }
 
-void init_decision_node(DecisionNode *node, DecisionNode *parent)
+void init_decision_node_ex(DecisionNode *node, DecisionNode *parent, unsigned int *child_index)
 {
     if(node == NULL)
     {
@@ -337,7 +337,7 @@ void init_decision_node(DecisionNode *node, DecisionNode *parent)
     }
     if(parent != NULL)
     {
-        add_decision_node_child(parent, node);
+        add_decision_node_child_ex(parent, node, child_index);
     }
     else
     {
@@ -345,18 +345,22 @@ void init_decision_node(DecisionNode *node, DecisionNode *parent)
     }
 }
 
-void add_decision_node_child(DecisionNode *node, DecisionNode *child)
+bool add_decision_node_child_ex(DecisionNode *node, DecisionNode *child, unsigned int *child_index)
 {
     if(node == NULL || child == NULL)
     {
-        return;
+        return false;
     }
     unsigned int first_index = node->children_count;
     for(unsigned int i = 0; i < node->children_count; i ++)
     {
         if(node->children[i] == child)
         {
-            return;
+            if(child_index != NULL)
+            {
+                *child_index = i;
+            }
+            return true;
         }
         if(node->children[i] == NULL && first_index >= node->children_count)
         {
@@ -367,6 +371,10 @@ void add_decision_node_child(DecisionNode *node, DecisionNode *child)
     if(first_index < node->children_count)
     {
         node->children[first_index] = child;
+        if(child_index != NULL)
+        {
+            *child_index = first_index;
+        }
     }
     else
     {
@@ -374,12 +382,43 @@ void add_decision_node_child(DecisionNode *node, DecisionNode *child)
         if(new_children == NULL)
         {
             uni_print_err("Cannnot allocate memory for new decision node.\n");
-            return;
+            return false;
         }
         new_children[node->children_count] = child;
         node->children = new_children;
+        if(child_index != NULL)
+        {
+            *child_index = node->children_count;
+        }
         node->children_count ++;
     }
+    return true;
+}
+
+bool find_child_decision_node(DecisionNode *node, DecisionNode *child, bool *found, unsigned int *child_index)
+{
+    if(node == NULL || child == NULL)
+    {
+        return false;
+    }
+    bool exists = false;
+    for(unsigned int i = 0; i < node->children_count; i ++)
+    {
+        if(node->children[i] == child)
+        {
+            exists = true;
+            if(child_index != NULL)
+            {
+                *child_index = i;
+            }
+            break;
+        }
+    }
+    if(found != NULL)
+    {
+        *found = exists;
+    }
+    return true;
 }
 
 // This function will drop the reference to the children nodes, be careful when using it!

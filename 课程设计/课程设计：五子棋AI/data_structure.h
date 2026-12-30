@@ -77,6 +77,9 @@ void init_block(Block *block, Chess chess);
 #define MAP_ROWS 15
 #define MAP_COLS 15
 
+#define position_is_valid(position) (position.row >= 0 && position.row < MAP_ROWS && position.col >= 0 && position.col < MAP_COLS)
+#define row_col_is_valid(row, col) (row >= 0 && row < MAP_ROWS && col >= 0 && col < MAP_COLS)
+
 typedef Block Map[MAP_ROWS][MAP_COLS];
 typedef Block (*MapPtr)[MAP_COLS];
 
@@ -109,9 +112,13 @@ typedef struct DecisionNode
 
 #define DEFAULT_DECISIION_NODE_CHILDREN_COUNT 10
 
-DecisionNode *new_decision_node(DecisionNode *parent);
-void init_decision_node(DecisionNode *node, DecisionNode *parent);
-void add_decision_node_child(DecisionNode *node, DecisionNode *child);
+DecisionNode *new_decision_node_ex(DecisionNode *parent, unsigned int *child_index);
+#define new_decision_node(parent) new_decision_node_ex(parent, NULL)
+void init_decision_node_ex(DecisionNode *node, DecisionNode *parent, unsigned int *child_index);
+#define init_decision_node(node, parent) init_decision_node_ex(node, parent, NULL)
+bool add_decision_node_child_ex(DecisionNode *node, DecisionNode *child, unsigned int *child_index);
+#define add_decision_node_child(node, child) add_decision_node_child_ex(node, child, NULL)
+bool find_child_decision_node(DecisionNode *node, DecisionNode *child, bool *found, unsigned int *child_index);
 void free_decision_node(DecisionNode **node);
 void clear_decision_nodes(DecisionNode **root);
 DecisionNode *create_child_node(DecisionNode *parent, int new_row, int new_col, Chess new_chess);

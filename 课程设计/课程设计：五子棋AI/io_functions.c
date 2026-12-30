@@ -102,8 +102,11 @@ int uni_printf(const char *format, ...)
 #ifdef _WIN32
     if(output_pipe != (HANDLE)0)
     {
+        va_list args_copy;
+        va_copy(args_copy, args);
         char buffer[1];
-        int expected_size = vsnprintf(buffer, 1, format, args);
+        int expected_size = vsnprintf(buffer, 1, format, args_copy);
+        va_end(args_copy);
         char *expected_buffer = (char *)malloc((expected_size + 1) * sizeof(char));
         expected_buffer[expected_size] = '\0';
         vsnprintf(expected_buffer, expected_size + 1, format, args);
@@ -139,11 +142,21 @@ int uni_print_err(const char *format, ...)
 {
     va_list args;
     va_start(args, format);
+    int retcode = uni_print_err_va(format, args);
+    va_end(args);
+    return retcode;
+}
+
+int uni_print_err_va(const char *format, va_list args)
+{
 #ifdef _WIN32
     if(error_pipe != (HANDLE)0)
     {
+        va_list args_copy;
+        va_copy(args_copy, args);
         char buffer[1];
-        int expected_size = vsnprintf(buffer, 1, format, args);
+        int expected_size = vsnprintf(buffer, 1, format, args_copy);
+        va_end(args_copy);
         char *expected_buffer = (char *)malloc((expected_size + 1) * sizeof(char));
         expected_buffer[expected_size] = '\0';
         vsnprintf(expected_buffer, expected_size + 1, format, args);
@@ -159,7 +172,6 @@ int uni_print_err(const char *format, ...)
 #ifndef DISABLE_OUTPUT_FLUSH
     fflush(stderr);
 #endif
-    va_end(args);
     return retcode;
 }
 
@@ -209,4 +221,35 @@ void uni_readline(char *buffer, size_t size)
         }
     }
     *buffer = '\0';
+}
+
+int uni_log_err(const char *identifier, const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    size_t identifier_length;
+    size_t final_format_length;
+    char *final_format;
+    if(identifier != NULL)
+    {
+        identifier_length = strlen(identifier);
+        final_format_length = identifier_length + 2 + strlen(format);
+        final_format = (char *)malloc((final_format_length + 1) * sizeof(char));
+        strcpy(final_format, identifier);
+        strcpy(final_format + identifier_length, ": ");
+        strcpy(final_format + identifier_length + 2, format);
+    }
+    else
+    {
+        identifier_length = 0;
+        final_format_length = strlen(format);
+        final_format = (char *)malloc((final_format_length + 1) * sizeof(char));
+        strcpy(final_format, format);
+    }
+    final_format[final_format_length] = '\0';
+    int retcode = uni_print_err_va(final_format, args);
+    free(final_format);
+    final_format = NULL;
+    va_end(args);
+    return 0;
 }
